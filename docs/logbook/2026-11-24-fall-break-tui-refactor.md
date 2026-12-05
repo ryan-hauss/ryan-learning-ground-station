@@ -47,7 +47,7 @@ tags:
 <details>
 <summary><b>Rotator Hardware</b> — <code>Unchanged</code></summary>
 
-- **Control Box / Compute:** Laptop COM port set to `'COM7'`
+- **Control Box / Compute:** Laptop COM port set to `'COM7'` (COM6 and COM7 are ports on either side of my laptop)
 - **Gen R1 (28BYJ-48):** Unchanged (5.0V / 3.0A direct rail, calibrated EL limits `-46.0°` to `+51.0°`)
 - **Gen 1.5 (Kenpro G-5400B):** Unchanged
 - **Gen R2 (NEMA 17):** Unchanged
