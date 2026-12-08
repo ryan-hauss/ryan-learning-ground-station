@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.1.0 (uninterrupting keyboard input + better step callibration)
+# RLGS Gen 1 Controller v1.2.0 (implement finite state machine, two states: jog, config)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -49,6 +49,11 @@ current_el = 0
 STEP_DELAY = 0.008  # Time per step in seconds (0.002 = fast/max, 0.004 = slower/high torque)
 JOG_BURST = 4        # Number of steps dispatched per keyboard hit
 
+# other stuff
+active_mode = "CONFIG"
+az_limit_alerted = False
+el_limit_alerted = False
+
 #====================================================================
 # Arduino board initialization
 #--------------------------------------------
@@ -65,7 +70,7 @@ time.sleep(2.0) # Hold for 2 seconds to let the Arduino finish booting
 # Coded "Limit Switches"
 def send_safe_step(axis, direction):
     # Pull the memory counters out of the main brain so this function can modify them
-    global current_az, current_el
+    global current_az, current_el, az_limit_alerted, el_limit_alerted
     
     if axis == 'AZ':
         # Calculate what the position WOULD be if we took this step
@@ -74,12 +79,14 @@ def send_safe_step(axis, direction):
         # LOGIC GATE: Is the predicted spot safely inside our wire limits?
         if MIN_AZ_STEPS <= predicted_position <= MAX_AZ_STEPS:
             current_az = predicted_position  # Commit the step to memory
-            
+            az_limit_alerted = False  # Re-arm the alert because we are moving safely
             # SHORTCUT: If direction is 1, send 'A' (CW). Otherwise, send 'a' (CCW)
             command = 'A' if direction == 1 else 'a'
             ser.write(command.encode())      # Wrap the letter into bytes and ship it
         else:
-            print("[WARN] Azimuth limit reached! Wire safety mechanism engaged.")
+            if not az_limit_alerted:
+                print("[WARN] Azimuth limit reached! Wire safety mechanism engaged.")
+                az_limit_alerted = True  # Disarm so it won't print again until re-armed
             
     elif axis == 'EL':
         predicted_position = current_el + direction
@@ -87,29 +94,52 @@ def send_safe_step(axis, direction):
         # LOGIC GATE: Is the predicted tilt safely between flat horizon and the ceiling?
         if MIN_EL_STEPS <= predicted_position <= MAX_EL_STEPS:
             current_el = predicted_position  # Commit the step to memory
-            
+            el_limit_alerted = False  # Re-arm the alert because we are moving safely
             # SHORTCUT: If direction is 1, send 'E' (Up). Otherwise, send 'e' (Down)
             command = 'E' if direction == 1 else 'e'
             ser.write(command.encode())      # Wrap the letter into bytes and ship it
         else:
-            print("[WARN] Elevation limit reached! Motor tilt halted to protect brackets.")
-
+            if not az_limit_alerted:
+                print("[WARN] Azimuth limit reached! Wire safety mechanism engaged.")
+                az_limit_alerted = True  # Disarm so it won't print again until re-armed
 #====================================================================
 # UI Time yay
 #--------------------------------------------
-# 3. INTERACTIVE MAIN RUNNER LOOP
 
-# not sure why this is a worse UI but whatever????
-print("\n[ACTIVE] Continuous Jog Mode Online.")
-print("Hold W/A/S/D to move. Press Q to quit.")
+def run_config_mode():
+    print("\n╭───────────────────────────────────.★ ..─╮")
+    print("│Configuration Menu")
+    print("│Option 1: Jog Mode")
+    print("│Option 2: Quit the Program")
+    print("╰─..★ .───────────────────────────────────╯")
+    while True:
+        choice = input()
+        if choice == "1":
+            return "JOG"
+        elif choice == "2":
+            return "QUIT"
+        else:
+            print("\n╭───────────────────────────────────.★ ..─╮")
+            print("│ Invalid option, please type a number:")
+            print("│ Option 1: Jog Mode")
+            print("│ Option 2: Quit the Program")
+            print("╰─..★ .───────────────────────────────────╯")
 
-while True:
+
+    
+def run_jog_mode():
+    print("\n╭───────────────────────────────────.★ ..─╮")
+    print("│ [ACTIVE] Continuous Jog Mode Online.")
+    print("│ Hold W/A/S/D to move. Press Q to quit.")
+    print("╰─..★ .───────────────────────────────────╯")
+
+    while True:
         if msvcrt.kbhit():
             key = msvcrt.getch().decode('utf-8', errors='ignore').lower()
 
             if key == 'q':
                 print("\nExiting jog mode...")
-                break
+                return "CONFIG"
 
             # Pulse a burst of steps for each keystroke event
             for _ in range(JOG_BURST):
@@ -121,3 +151,9 @@ while True:
                 time.sleep(STEP_DELAY)
         else:
             time.sleep(0.01)
+
+while active_mode != "QUIT":
+    if active_mode == "CONFIG":
+        active_mode = run_config_mode()
+    elif active_mode == "JOG":
+        active_mode = run_jog_mode()
