@@ -2,7 +2,7 @@
 
 
 ```yaml
-mdate: 2025-10-17 00:00
+mdate: 2026-10-17 00:00
 tags:
   - CubeSat
   - RLGS
@@ -18,7 +18,7 @@ tags:
 **Subsystem:** RTL-SDR V4 Integration, Telemetry Architecture & Rotator Failsafes
 
 
-**Date:** October 17, 2025  
+**Date:** October 17, 2026  
 **Time / Duration:** N/A – N/A (~10 hrs)  
 **Lead:** Ryan H. (GSN Team Lead, CSU Fort Collins)  
 
