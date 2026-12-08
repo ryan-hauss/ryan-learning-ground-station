@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.0.0
+# RLGS Gen 1 Controller v1.1.0 (uninterrupting keyboard input + better step callibration)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -29,6 +29,9 @@ import time
 # To communicate with Arduino
 import serial
 
+import msvcrt
+
+
 #====================================================================
 # Bunch of Variables
 #--------------------------------------------
@@ -41,6 +44,10 @@ MIN_EL_STEPS = -1024  # -90° Max Down (Floor / Table base limit)
 # Shared Memory Tracking Variables (Assume we boot up pointing at Home 0,0)
 current_az = 0
 current_el = 0
+
+# --- Speed & Jog Configuration ---
+STEP_DELAY = 0.008  # Time per step in seconds (0.002 = fast/max, 0.004 = slower/high torque)
+JOG_BURST = 4        # Number of steps dispatched per keyboard hit
 
 #====================================================================
 # Arduino board initialization
@@ -92,32 +99,25 @@ def send_safe_step(axis, direction):
 #--------------------------------------------
 # 3. INTERACTIVE MAIN RUNNER LOOP
 
-try:
-    print("\n=============================================")
-    print("      SAFE GSN CONTROLLER CONSOLE ONLINE     ")
-    print("=============================================")
-    print("Controls: W (Up) | S (Down) | A (Left) | D (Right)")
-    print("Press Ctrl+C at any time to exit safely.\n")
-    
-    while True:
-        # Pause terminal and grab user keystroke, force it lowercase
-        user_key = input("Enter command key (W/A/S/D): ").lower()
-        
-        # To make the movement obvious, we will pulse 50 single-step checks 
-        # sequentially for every single keystroke.
-        for _ in range(50):
-            if user_key == 'd': send_safe_step('AZ', 1)    # Pan Right
-            if user_key == 'a': send_safe_step('AZ', -1)   # Pan Left
-            if user_key == 'w': send_safe_step('EL', 1)    # Tilt Up
-            if user_key == 's': send_safe_step('EL', -1)   # Tilt Down
-            
-            # Crucial 3-millisecond delay to let the physical copper coils inside 
-            # the motor magnetize and build physical torque before the next step arrives.
-            time.sleep(0.003) 
-            
-        print(f"[TRACKING STATUS] Present Rig Vector ➔ Azimuth: {current_az} steps | Elevation: {current_el} steps")
+# not sure why this is a worse UI but whatever????
+print("\n[ACTIVE] Continuous Jog Mode Online.")
+print("Hold W/A/S/D to move. Press Q to quit.")
 
-# SAFETY NET: If user hits Ctrl+C, step down here out of the loop cleanly
-except KeyboardInterrupt:
-    print("\n[HALT] Closing USB serial channel safely. Positioner locked.")
-    ser.close()
+while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getch().decode('utf-8', errors='ignore').lower()
+
+            if key == 'q':
+                print("\nExiting jog mode...")
+                break
+
+            # Pulse a burst of steps for each keystroke event
+            for _ in range(JOG_BURST):
+                if key == 'd': send_safe_step('AZ', 1)
+                elif key == 'a': send_safe_step('AZ', -1)
+                elif key == 'w': send_safe_step('EL', 1)
+                elif key == 's': send_safe_step('EL', -1)
+                
+                time.sleep(STEP_DELAY)
+        else:
+            time.sleep(0.01)
