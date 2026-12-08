@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.3.0 (Implemented Angle Movement, a new state in the FSM)
+# RLGS Gen 1 Controller v1.3.1 (Allow simultaneous angle input)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -178,15 +178,16 @@ def move_to_angle(target_az_deg, target_el_deg):
 #--------------------------------------------
 
 def run_config_mode():
-    global current_az, current_el
+    global current_az, current_el, az_limit_alerted, el_limit_alerted
     az_deg = current_az / STEPS_PER_DEGREE
     el_deg = current_el / STEPS_PER_DEGREE
-    print("\n╭───────────────────────────────────.★ ..─╮")
+    print("\n╭─────────────────────────────────────.★ ..─╮")
     print("│ Configuration Menu")
-    print(f"│ Status: Az:{az_deg:+6.1f}° ({current_az:5d} steps) | El:{el_deg:+6.1f}° ({current_el:5d} steps)")
+    print(f"│ Status: Az: {az_deg:+.1f}° ({current_az:+d} steps) | El: {el_deg:+.1f}° ({current_el:+d} steps)")    
     print("│ Option 1: Jog Mode")
     print("│ Option 2: Angle input Mode")
-    print("│ Option 3: Quit the Program (or press Q)")
+    print("│ Option 3: Set Current Position as Zero")
+    print("│ Option 4: Quit the Program (or press Q)")
     print("╰─..★ .───────────────────────────────────╯")
     while True:
         choice = input().strip().lower()
@@ -194,14 +195,22 @@ def run_config_mode():
             return "JOG"
         elif choice == "2":
             return "ANGLE"
-        elif choice in ("3", "q"):
+        elif choice == "3":
+            current_az = 0
+            current_el = 0
+            az_limit_alerted = False
+            el_limit_alerted = False
+            print("[INFO] Home origin calibrated to current position (0.0°, 0.0°).")
+            break
+        elif choice in ("4", "q"):
             return "QUIT"
         else:
             print("\n╭───────────────────────────────────.★ ..─╮")
             print("│ Invalid option, please type a number:")
             print("│ Option 1: Jog Mode")
             print("│ Option 2: Angle input Mode")
-            print("│ Option 3: Quit the Program (or press Q)")
+            print("│ Option 3: Set Current Position as Zero")
+            print("│ Option 4: Quit the Program (or press Q)")
             print("╰─..★ .───────────────────────────────────╯")
 
 def run_jog_mode():
@@ -244,21 +253,26 @@ def run_angle_mode():
         print(f"│ Current Angles: Az:{az_deg:+6.1f}° ({current_az:5d} steps) | El:{el_deg:+6.1f}° ({current_el:5d} steps)")
         print("│ Type target Azimuth and Elevation angles. ")
         print("╰─..★ .───────────────────────────────────╯")
-        
-        # Get Az input
-        raw_az = input("Enter Target Azimuth (°) or 'q' to return: ")
-        # if q, go home
-        if raw_az.lower() == 'q': return "CONFIG"
-        # Get El input
-        raw_el = input("Enter Target Elevation (°) or 'q' to return: ")
-        # If q, go home
-        if raw_el.lower() == 'q': return "CONFIG"
+
+        # Prompt for input 
+        raw_input = input("Enter Target Azimuth & Elevation or 'q' to return: ").strip()
+        # Check for 'q'
+        if raw_input.lower() == 'q':
+            return "CONFIG"
+
+        # Split into two parts 
+        parts = parts = raw_input.replace(',', ' ').split()
+
+        # Check that you got both numbers
+        if len(parts) != 2:
+            print("[ERROR] Please enter two numbers separated by a space or comma (e.g., '30 20').")
+            continue
 
         try:
-            target_az = float(raw_az)
-            target_el = float(raw_el)
+            target_az = float(parts[0])
+            target_el = float(parts[1])
         except ValueError:
-            print("[ERROR] That wasn't a valid number! Try again.")
+            print("[ERROR] Those weren't valid numbers! Try again.")
             continue
 
         # Move the positioner!
