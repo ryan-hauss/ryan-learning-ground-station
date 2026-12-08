@@ -19,7 +19,8 @@ tags:
 
 **Objective:** Wire the dual-axis 28BYJ-48 stepper motors without a breadboard, transition from `pyfirmata2` to a custom raw serial protocol (`pyserial`), verify physical motor actuation, and establish a multi-process UDP architecture for telemetry and TUI dashboarding.  
 
-*Slopped, unedited, and this logbook was done retroactively like a month later*
+*Slopped, unedited, and this logbook was done retroactively like a month later*  
+*Dude this is so messed up I gotta fix this later*
 
 ---
 
