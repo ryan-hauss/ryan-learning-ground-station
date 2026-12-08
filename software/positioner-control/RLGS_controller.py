@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.4.0 (TUI Drawing Functions Update!) (Unfinished)
+# RLGS Gen 1 Controller v1.4.1 (TUI dictionary added)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -66,41 +66,162 @@ active_mode = "CONFIG"
 az_limit_alerted = False
 el_limit_alerted = False
 
-CONFIG_CHOICES = {
-    "1": "HOME",
-    "2": "JOG",
-    "3": "ANGLE",
-    "4": "PASS",
-    "5": "DOCS",
-    "6": "QUIT",
-    "q": "QUIT",
-}
-
 # Master Loop States (MODE_HANDLERS): CONFIG, HOME, JOG, ANGLE, PASS, DOCS, plus QUIT
 
+# Dictionary tags:
 ###### LIST OF MODE KEYS ######
-# mostly used when drawing screens
-# unindented = basic mode keys
-#     indented = nested / specified
-### triple tags = special cases
-# ? = to be added / ?? under consideration
+# unindented = top-level mode
+#     indented = sub-screen / sub-state
+# ### = special system screen
+# ## = special but not a full screen/mode
+#
+# Dictionary tags:
+# WIP = uses construction and debug
+# MODE =  has header tab, in MODE_HANDLERS (master loop)
+# body   = has its own 8-line entry in SCREEN_BODIES
+# footer = has its own prompt in FOOTER_PROMPTS
+# alert = does something, then pops up an alert
+# SCROLL = special scroll screen type
+# update = updates live
 
-# CONFIG
-# HOME
-#     ? GO_HOME
-#     ? SET_ZERO
-#     ? CALIBRATE_LIMITS
-# JOG
-# ANGLE_SELECT
-#     ANGLE_ABS
-#     ? ANGLE_REL
-# PASS
-# DOCS
-#     ? doc types
-### QUIT
-### ? ERROR
-### IN_PROGRESS (or CONSTRUCTION idk)
-### EXIT
+# CONFIG                [MODE, body, footer]
+# HOME                  [MODE, body, footer]
+##    GO_HOME           [alert]                       (goes back to config)
+##    SET_ZERO          [alert]                       (goes back to config)
+#     CALIBRATE_LIMITS  [WIP, body, footer, update]   (will probably have it's own subsections at some point)               
+# JOG                   [MODE, body, footer, update]
+# ANGLE                 [MODE]                        (controller state only; uses submodes below)
+#     ANGLE_SELECT      [body, footer]
+#     ANGLE_ABS         [body, footer, update]
+#     ANGLE_REL         [WIP, body, footer, update]   
+# PASS                  [WIP, MODE]                   (controller state only; uses submodes below)
+##    PASS_SELECT       [WIP, body, footer, SCROLL]
+#     PASS_TRACK        [WIP, body, footer, update]
+# DOCS                  [WIP, MODE]                   (controller state only; uses submodes below)
+##    DOCS_SELECT       [WIP, body, footer, SCROLL]
+##    DOCS_VIEW         [WIP, body, footer]           (will be multiple doc types...)
+##         Full
+##         Preview
+### QUIT                [MODE]                        (exits loop cleanly)
+### ERROR               [body, footer, alert?]        (invalid input / state fault)
+### CONSTRUCTION        [WIP, body]                   (shared "Under Construction" screen)
+
+
+SCREEN_BODIES = {
+    "CONFIG": [
+            "│  Option 1: Home & Calibration                       ╰───────────╯ │",
+            "│  Option 2: Jog Mode                                               │",
+            "│  Option 3: Angle Input Mode                                       │",
+            "│  Option 4: Satellite Pass Mode                                    │",
+            "│  Option 5: Documentation                                          │",
+            "│  Option 6: Quit the Program (or enter Q)                          │",
+            "│                                                                   │",
+            "│                                                                   │",
+    ],
+    "HOME": [
+        "│  Select an operation to perform:                                  │",
+        "│  1. Go to Home (0.0°, 0.0°)                                       │",
+        "│  2. Set Current Position as Home (Zero)                           │",
+        "│  3. Calibrate Limits (WIP)                                        │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│  [i] Each of these will send you back to Config when complete     │",
+    ],
+    "ANGLE_SELECT": [
+        "│  Move positioner using angles. Select a mode:                     │",
+        "│  Option 1: Absolute Degree                                        │",
+        "│            Set an angle for AZ and EL, postioner moves to it      │",
+        "│  Option 2: Relative Degree                                        │",
+        "│            Enter +/- number of degrees, positoner adds that       │",
+        "│            to the total angle and moves to it                     │",
+        "│                                                                   │",
+        "│  [i] To switch modes, enter S and select from this menu again)    │",
+    ],
+    "ANGLE_ABS": [
+        "│  Move positioner using angles. [Absolute Degree Selected]         │",
+        "│  (To change to relative degree, enter S and select from the menu) │",
+        "│                                                                   │",
+        "│ ╭───────────────────────────────────────────╮                     │",
+        "│ │ Moving AZ: +###°/+###° (+####/#### step)  │                     │",
+        "│ │ Moving EL: -###°/-###° (-####/#### step)  │                     │",
+        "│ ╰───────────────────────────────────────────╯                     │",
+        "│                                                                   │",
+    ],
+    "ANGLE_REL": [
+        "│  Move positioner using angles. [Relative Degree Selected]         │",
+        "│  (To change to absolute degree, enter S and select from the menu) │",
+        "│                                                                   │",
+        "│ ╭───────────────────────────────────────────╮                     │",
+        "│ │ Moving AZ: +###°/+###° (+####/#### step)  │                     │",
+        "│ │ Moving EL: -###°/-###° (-####/#### step)  │                     │",
+        "│ ╰───────────────────────────────────────────╯                     │",
+        "│                                                                   │",
+    ],
+    "PASS_SELECT": [
+        "│  Enter a number to select a pass, W/D to scroll          [pg 1/6] │",
+        "│  ├  ┼   Satellite   ┼  AOS  ┼  LOS  ┼ Length ┼ Max EL ┤         ■ │",
+        "│  │1.│ FS1P [ 66778] │ 03:48 │ 03:58 │ 09:56  │  15.5° │         ┊ │",
+        "│  │2.│ #### [######] │ ##:## │ ##:## │ ##:##  │ ##.##° │         ┊ │",
+        "│  │3.│ #### [######] │ ##:## │ ##:## │ ##:##  │ ##.##° │         ┊ │",
+        "│  │4.│ #### [######] │ ##:## │ ##:## │ ##:##  │ ##.##° │         ┊ │",
+        "│  │5.│ #### [######] │ ##:## │ ##:## │ ##:##  │ ##.##° │         ┊ │",
+        "│                                                                   │",
+    ],
+    "PASS_TRACK": [
+        "│  Pass in progress...                                              │",
+        "│                                                                   │",
+        "│ ╭─────────────────────────────────┐┌────────────────────────────╮ │",
+        "│ │     [━━━━━━━━━━■ ─ ─ ─ ─ ─] 50% ││ Point ###/###, ##:##/##:## │ │",
+        "│ ├─────────────────────────────────┤├────────────────────────────┤ │",
+        "│ │ AOS [░░░░░▒▒▓▓█▓▓▒▒░░░░░░░] LOS ││ MAX: ##.#° (CUR: ##.#°)    │ │",
+        "│ ╰─────────────────────────────────┘└────────────────────────────╯ │",
+        "│                                                                   │",
+    ],
+    "DOCS_SELECT": [
+        "│          [Full]  Preview  (change in docs config)        [pg 1/6] │",
+        "│  ├  ┼ Name                                ┼ Type  ┼   Date   ┤  ■ │",
+        "│  │1.│ Docs Config/Settings                │configs│ ##-##-## │  ┊ │",
+        "│  │2.│                                     │ .#### │ ##-##-## │  ┊ │",
+        "│  │3.│                                     │ .#### │ ##-##-## │  ┊ │",
+        "│  │4.│                                     │ .#### │ ##-##-## │  ┊ │  ",
+        "│  │5.│                                     │ .#### │ ##-##-## │  ┊ │",
+        "│  [!] Full Enabled! This prints the whole document!                │",
+    ],
+    "DOCS_VIEW": [
+        "│  [!] Full Enabled! This prints the whole document!                │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│                                                                   │",
+        "│  [!] Preview Enabled! This prints only what will fit here.        │",
+    ],
+    "ERROR": [
+        "│ ╭───────────────────────────────────────────────────────────────╮ │",
+        "│ │ [!] ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  SYSTEM ERROR  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ [!] │ │",
+        "│ │ [!] Invalid State: {bad}                                  [!] │ │",
+        "│ ╰───────────────────────────────────────────────────────────────╯ │",
+        "│   A mode returned an unrecognized state or None                   │",
+        "│   Press Enter to return to Configuration Menu                     │",
+        "│                                                                   │",
+        "│                                                                   │",
+    ],
+    "CONSTRUCTION": [
+        "│ ╭───────────────────────────────────────────────────────────────╮ │",
+        "│ │ ╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲  UNDER CONSTRUCTION   ╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱ │ │",
+        "│ │ ╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱  Mode in development  ╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲ │ │",
+        "│ ╰───────────────────────────────────────────────────────────────╯ │",
+        "│   1 to Continue Anyways                                           │",
+        "│   2 or Q to Go Back to Config                                     │",
+        "│                                                                   │",
+        "│                                                                   │",
+    ],
+
+}
+
+
 
 
 #====================================================================
@@ -167,6 +288,11 @@ def draw_telemetry(error=False, clock="linear"):
             print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)││{local_str:>7} {utc_str:>5} UTC│ │")
         print("│ ╰─────────────────────┘└─────────────────────╯╰─────────────────╯ │")
 
+def draw_body(mode_key):
+    for line in SCREEN_BODIES[mode_key]:
+        print(line)
+
+
 def draw_footer(mode_key, debug=None):
     if debug is None:
         debug = DEBUG   # Look up the live global DEBUG toggle 
@@ -198,25 +324,28 @@ def draw_config_screen():
     draw_header("Configuration Menu", "Config")
     draw_telemetry(clock="stacked")
 
-    print("│  Option 1: Home & Calibration                       ╰───────────╯ │")
-    print("│  Option 2: Jog Mode                                               │")
-    print("│  Option 3: Angle Input Mode                                       │")
-    print("│  Option 4: Satellite Pass Mode                                    │")
-    print("│  Option 5: Documentation                                          │")
-    print("│  Option 6: Quit the Program (or enter Q)                          │")
+    draw_body("CONFIG")
+
+    #print("│  Option 1: Home & Calibration                       ╰───────────╯ │")
+    #print("│  Option 2: Jog Mode                                               │")
+    #print("│  Option 3: Angle Input Mode                                       │")
+    #print("│  Option 4: Satellite Pass Mode                                    │")
+    #print("│  Option 5: Documentation                                          │")
+    #print("│  Option 6: Quit the Program (or enter Q)                          │")
 
     draw_footer("CONFIG")
 
 def draw_home_cal_screen():
     draw_header("Home & Calibration", "Home")
-    draw_telemetry(clock="stacked")
+    draw_telemetry(clock="linear")
 
-    print("│  Select an operation to perform:                    ╰───────────╯ │")
-    print("│  1. Go to Home (0.0°, 0.0°)                                       │")
-    print("│  2. Set Current Position as Home (Zero)                           │")
-    print("│  3. Calibrate Limits (WIP)                                        │")
-    print("│                                                                   │")
-    print("│  Each of these will send you back to Config Menu when complete    │")
+    draw_body("HOME")
+    #print("│  Select an operation to perform:                    ╰───────────╯ │")
+    #print("│  1. Go to Home (0.0°, 0.0°)                                       │")
+    #print("│  2. Set Current Position as Home (Zero)                           │")
+    #print("│  3. Calibrate Limits (WIP)                                        │")
+    #print("│                                                                   │")
+    #print("│  Each of these will send you back to Config Menu when complete    │")
 
     draw_footer("HOME")
 
@@ -378,6 +507,17 @@ def move_to_angle(target_az_deg, target_el_deg):
             #az_limit_alerted = False
             #el_limit_alerted = False
             #print("[INFO] Home origin calibrated to current position (0.0°, 0.0°).")
+
+# Config choice dictionary, basic mode keys
+CONFIG_CHOICES = {
+    "1": "HOME",
+    "2": "JOG",
+    "3": "ANGLE",
+    "4": "PASS",
+    "5": "DOCS",
+    "6": "QUIT",
+    "q": "QUIT",
+}
 
 def run_config_mode():
     global current_az, current_el, az_limit_alerted, el_limit_alerted
@@ -589,14 +729,6 @@ def run_pass_mode():
 def run_docs_mode():
     return "CONFIG"
 
-MODE_HANDLERS = {
-    "CONFIG": run_config_mode,
-    "HOME":   run_home_mode,
-    "JOG":    run_jog_mode,
-    "ANGLE":  run_angle_mode,
-    "PASS":   run_pass_mode,
-    "DOCS":   run_docs_mode,
-}
 
 ########### MAIN LOOP ###########
 
