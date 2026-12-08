@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.2.0 (implement finite state machine, two states: jog, config)
+# RLGS Gen 1 Controller v1.2.1 (steps -> degree conversion, + display current rotator position in config screen)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -35,11 +35,20 @@ import msvcrt
 #====================================================================
 # Bunch of Variables
 #--------------------------------------------
+# 4096 half-steps per 360-degree rotation
+STEPS_PER_DEGREE = 4096.0 / 360.0  # ~11.3778 steps per degree
+
 # 4096 steps = 360 degrees on these kit gears (~11.38 steps per degree)
 MAX_AZ_STEPS = 2048   # +180° Max Right
 MIN_AZ_STEPS = -2048  # -180° Max Left
-MAX_EL_STEPS = 1024   # +90° Max Up (Ceiling)
-MIN_EL_STEPS = -1024  # -90° Max Down (Floor / Table base limit)
+
+# --- Physical Rig Clearance Limits (Degrees) ---
+MAX_EL_DEG = 51.0    # Soft stop before mechanical collision
+MIN_EL_DEG = -46.0   # Soft stop before antenna touches base
+
+# Automatic step limit calculation
+MAX_EL_STEPS = round(MAX_EL_DEG * STEPS_PER_DEGREE)
+MIN_EL_STEPS = round(MIN_EL_DEG * STEPS_PER_DEGREE)
 
 # Shared Memory Tracking Variables (Assume we boot up pointing at Home 0,0)
 current_az = 0
@@ -107,8 +116,12 @@ def send_safe_step(axis, direction):
 #--------------------------------------------
 
 def run_config_mode():
+    global current_az, current_el
+    az_deg = current_az / STEPS_PER_DEGREE
+    el_deg = current_el / STEPS_PER_DEGREE
     print("\n╭───────────────────────────────────.★ ..─╮")
     print("│Configuration Menu")
+    print(f"│ Status: Az: {az_deg:+6.1f}° ({current_az:5d} steps) | El: {el_deg:+6.1f}° ({current_el:5d} steps)")
     print("│Option 1: Jog Mode")
     print("│Option 2: Quit the Program")
     print("╰─..★ .───────────────────────────────────╯")
