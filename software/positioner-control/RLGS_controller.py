@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.2.1 (steps -> degree conversion, + display current rotator position in config screen)
+# RLGS Gen 1 Controller v1.3.0 (Implemented Angle Movement, a new state in the FSM)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -108,9 +108,71 @@ def send_safe_step(axis, direction):
             command = 'E' if direction == 1 else 'e'
             ser.write(command.encode())      # Wrap the letter into bytes and ship it
         else:
-            if not az_limit_alerted:
+            if not el_limit_alerted:
                 print("[WARN] Azimuth limit reached! Wire safety mechanism engaged.")
                 az_limit_alerted = True  # Disarm so it won't print again until re-armed
+
+# Angle move function, uses send_safe_step
+def move_to_angle(target_az_deg, target_el_deg):
+    # Pull the memory counters out so this function can modify them
+    global current_az, current_el
+
+    # Convert degrees to target steps
+    target_az_steps = round(target_az_deg * STEPS_PER_DEGREE)
+    target_el_steps = round(target_el_deg * STEPS_PER_DEGREE)
+
+    # Check limits
+    if not (MIN_AZ_STEPS <= target_az_steps <= MAX_AZ_STEPS and MIN_EL_STEPS <= target_el_steps <= MAX_EL_STEPS):
+        print("[ERROR] Target angle exceeds safe limits! Slew aborted.")
+        return
+
+    # Calculate deltas, step counts, and directions for BOTH axes:
+    delta_az = target_az_steps - current_az
+    steps_az = abs(delta_az)
+    dir_az = 1 if delta_az > 0 else -1
+
+    delta_el = target_el_steps - current_el
+    steps_el = abs(delta_el)
+    dir_el = 1 if delta_el > 0 else -1
+
+    # initialize two "buckets" starting at zero
+    accum_az = 0
+    accum_el = 0
+
+    # compare the positive step distances (abs(delta_az) and abs(delta_el) using max() function:
+    total_ticks = max(steps_az, steps_el)
+
+    # Zero-Move Guard (total_ticks == 0):
+    if total_ticks == 0:
+        print("[INFO] Dish is already at target angle.")
+        return
+
+    # Accumulator Loop!
+    for _ in range(total_ticks):
+        # Track if either motor moved on this tick:
+        stepped = False
+
+        # Pour into the Azimuth bucket 
+        accum_az += steps_az
+        # & check for overflow:
+        if accum_az >= total_ticks:
+            accum_az -= total_ticks
+            send_safe_step('AZ', dir_az)
+            stepped = True
+
+        # Pour into the Elevation bucket
+        accum_el += steps_el
+        # & check for overflow:
+        if accum_el >= total_ticks:
+            accum_el -= total_ticks
+            send_safe_step('EL', dir_el)
+            stepped = True
+
+        # Pause for coil dwell time (STEP_DELAY):
+        if stepped:
+            time.sleep(STEP_DELAY)
+    
+    
 #====================================================================
 # UI Time yay
 #--------------------------------------------
@@ -120,26 +182,28 @@ def run_config_mode():
     az_deg = current_az / STEPS_PER_DEGREE
     el_deg = current_el / STEPS_PER_DEGREE
     print("\n╭───────────────────────────────────.★ ..─╮")
-    print("│Configuration Menu")
-    print(f"│ Status: Az: {az_deg:+6.1f}° ({current_az:5d} steps) | El: {el_deg:+6.1f}° ({current_el:5d} steps)")
-    print("│Option 1: Jog Mode")
-    print("│Option 2: Quit the Program")
+    print("│ Configuration Menu")
+    print(f"│ Status: Az:{az_deg:+6.1f}° ({current_az:5d} steps) | El:{el_deg:+6.1f}° ({current_el:5d} steps)")
+    print("│ Option 1: Jog Mode")
+    print("│ Option 2: Angle input Mode")
+    print("│ Option 3: Quit the Program (or press Q)")
     print("╰─..★ .───────────────────────────────────╯")
     while True:
-        choice = input()
+        choice = input().strip().lower()
         if choice == "1":
             return "JOG"
         elif choice == "2":
+            return "ANGLE"
+        elif choice in ("3", "q"):
             return "QUIT"
         else:
             print("\n╭───────────────────────────────────.★ ..─╮")
             print("│ Invalid option, please type a number:")
             print("│ Option 1: Jog Mode")
-            print("│ Option 2: Quit the Program")
+            print("│ Option 2: Angle input Mode")
+            print("│ Option 3: Quit the Program (or press Q)")
             print("╰─..★ .───────────────────────────────────╯")
 
-
-    
 def run_jog_mode():
     print("\n╭───────────────────────────────────.★ ..─╮")
     print("│ [ACTIVE] Continuous Jog Mode Online.")
@@ -165,8 +229,47 @@ def run_jog_mode():
         else:
             time.sleep(0.01)
 
+def run_angle_mode():
+    # To calculate with:
+    global current_az, current_el
+    
+    while True:
+        # Calculate current angles
+        az_deg = current_az / STEPS_PER_DEGREE
+        el_deg = current_el / STEPS_PER_DEGREE
+
+        # UI
+        print("\n╭───────────────────────────────────.★ ..─╮")
+        print("│ [ACTIVE] Angle Jog Mode Online.")
+        print(f"│ Current Angles: Az:{az_deg:+6.1f}° ({current_az:5d} steps) | El:{el_deg:+6.1f}° ({current_el:5d} steps)")
+        print("│ Type target Azimuth and Elevation angles. ")
+        print("╰─..★ .───────────────────────────────────╯")
+        
+        # Get Az input
+        raw_az = input("Enter Target Azimuth (°) or 'q' to return: ")
+        # if q, go home
+        if raw_az.lower() == 'q': return "CONFIG"
+        # Get El input
+        raw_el = input("Enter Target Elevation (°) or 'q' to return: ")
+        # If q, go home
+        if raw_el.lower() == 'q': return "CONFIG"
+
+        try:
+            target_az = float(raw_az)
+            target_el = float(raw_el)
+        except ValueError:
+            print("[ERROR] That wasn't a valid number! Try again.")
+            continue
+
+        # Move the positioner!
+        move_to_angle(target_az, target_el)
+
+
+
 while active_mode != "QUIT":
     if active_mode == "CONFIG":
         active_mode = run_config_mode()
+    elif active_mode == "ANGLE":
+        active_mode = run_angle_mode()
     elif active_mode == "JOG":
         active_mode = run_jog_mode()
