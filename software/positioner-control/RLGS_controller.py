@@ -1,5 +1,5 @@
 #====================================================================
-# RLGS Gen 1 Controller v1.3.2 (TUI drawing experimentation + date and time implementation)
+# RLGS Gen 1 Controller v1.4.0 (TUI Drawing Functions Update!) (Unfinished)
 #====================================================================
 # Open Orbit RLGS (Ryan Learning Ground Station)
 # Coded by Ryan H
@@ -35,6 +35,9 @@ from datetime import datetime, timezone
 #====================================================================
 # Bunch of Variables
 #--------------------------------------------
+# what it says on the tin
+DEBUG = False
+
 # 4096 half-steps per 360-degree rotation
 STEPS_PER_DEGREE = 4096.0 / 360.0  # ~11.3778 steps per degree
 
@@ -43,8 +46,8 @@ MAX_AZ_STEPS = 2048   # +180° Max Right
 MIN_AZ_STEPS = -2048  # -180° Max Left
 
 # --- Physical Rig Clearance Limits (Degrees) ---
-MAX_EL_DEG = 90.0    # Soft stop before mechanical collision
-MIN_EL_DEG = -90.0   # Soft stop before antenna touches base
+MAX_EL_DEG = 51.0    # Soft stop before mechanical collision
+MIN_EL_DEG = -46.0   # Soft stop before antenna touches base
 
 # Automatic step limit calculation
 MAX_EL_STEPS = round(MAX_EL_DEG * STEPS_PER_DEGREE)
@@ -63,6 +66,43 @@ active_mode = "CONFIG"
 az_limit_alerted = False
 el_limit_alerted = False
 
+CONFIG_CHOICES = {
+    "1": "HOME",
+    "2": "JOG",
+    "3": "ANGLE",
+    "4": "PASS",
+    "5": "DOCS",
+    "6": "QUIT",
+    "q": "QUIT",
+}
+
+# Master Loop States (MODE_HANDLERS): CONFIG, HOME, JOG, ANGLE, PASS, DOCS, plus QUIT
+
+###### LIST OF MODE KEYS ######
+# mostly used when drawing screens
+# unindented = basic mode keys
+#     indented = nested / specified
+### triple tags = special cases
+# ? = to be added / ?? under consideration
+
+# CONFIG
+# HOME
+#     ? GO_HOME
+#     ? SET_ZERO
+#     ? CALIBRATE_LIMITS
+# JOG
+# ANGLE_SELECT
+#     ANGLE_ABS
+#     ? ANGLE_REL
+# PASS
+# DOCS
+#     ? doc types
+### QUIT
+### ? ERROR
+### IN_PROGRESS (or CONSTRUCTION idk)
+### EXIT
+
+
 #====================================================================
 # Arduino board initialization
 #--------------------------------------------
@@ -72,6 +112,161 @@ port = 'COM7'
 # Open the raw USB pipe to board
 ser = serial.Serial(port, 115200, timeout=1)
 time.sleep(2.0) # Hold for 2 seconds to let the Arduino finish booting
+#====================================================================
+# TUI Drawing Functions
+#--------------------------------------------
+
+def draw_header(subtitle, active_tab):
+    tabs = ["Config", "Home", " Jog ", "Angle", "Pass", "Docs"]
+    
+    # Build the tab row: "│Config││Home││ Jog ││Angle││Pass││Docs│"
+    tab_row = "".join(f"│{t}│" for t in tabs)
+    
+    # Build the dynamic floor: open "╛    ╘" under active_tab, "╧════╧" under others
+    floor_tabs = "".join(
+        f"╛{' ' * len(t)}╘" if t.strip() == active_tab else f"╧{'═' * len(t)}╧"
+        for t in tabs
+    )
+
+    print("╭────────────────────────────────────────────────────────────.✧ ★ ｡─╮")
+    print("│ RLGS Controller          ╭──────╮╭────╮╭─────╮╭─────╮╭────╮╭────╮ │")
+    print(f"│ {subtitle:<25}{tab_row} │")
+    print(f"╞══════════════════════════{floor_tabs}═╡")
+    #Start with the left double-bar: floor = "╞" + ("═" * 26)
+    #Loop over each tab in tabs:
+    # if tab.strip() == active_tab: append "╛" + (" " * len(tab)) + "╘" elif: append "╧" + ("═" * len(tab)) + "╧" Finish with the right end: floor += "═╡"
+
+def draw_telemetry(error=False, clock="linear"):
+    # Stacked: config, home, jog, angle Linear: everytning else
+
+    # convert steps into degrees here cuz el/az_degree isn't a global varable
+    az_deg = round(current_az / STEPS_PER_DEGREE)
+    el_deg = round(current_el / STEPS_PER_DEGREE)
+
+    # get time
+    local_str = datetime.now().strftime("%I:%M%p")           # e.g., "06:28PM"
+    utc_str   = datetime.now(timezone.utc).strftime("%H:%M") # e.g., "01:28"
+
+    # draw!
+    if clock == "stacked":
+        print("│ ╭─────────────────────┐┌─────────────────────╮      ╭───────────╮ │")
+        if error:
+            # Error mode!!!!!
+            print("│ │EL: +###° (#### step)││AZ: -###° (#### step)│      │ ##:## PM  │ │")
+            print("│ ╰─────────────────────┘└─────────────────────╯      │ ##:## UTC │ │")  
+        else:
+            local_spaced = datetime.now().strftime("%I:%M %p")  # e.g., "06:48 PM" (8 chars)
+            print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│      │ {local_spaced}  │ │")
+            print(f"│ ╰─────────────────────┘└─────────────────────╯      │ {utc_str} UTC │ │")
+    else:
+        print("│ ╭─────────────────────┐┌─────────────────────╮╭─────────────────╮ │")
+        if error:
+            # Error mode!!!!!
+            print("│ │EL: +###° (#### step)││AZ: -###° (#### step)││##:##PM ##:## UTC│ │")
+        else:
+            print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)││{local_str:>7} {utc_str:>5} UTC│ │")
+        print("│ ╰─────────────────────┘└─────────────────────╯╰─────────────────╯ │")
+
+def draw_footer(mode_key, debug=None):
+    if debug is None:
+        debug = DEBUG   # Look up the live global DEBUG toggle 
+    #Prints the bottom prompt bar (splitting off the │Debug│ box on the left if debug=True) plus the .｡✧★. bottom border
+
+    FOOTER_PROMPTS = {
+        "CONFIG": "Enter a number to select a mode",
+        "HOME":   "Enter a number to select an operation",
+        "JOG":    "Hold WASD OR Arrow Keys to jog, press Q to quit",
+        "ANGLE_SELECT": "Enter a number to select a mode",
+        "ANGLE_ABS":    "Enter target Azimuth and Elevation angles",
+        "ANGLE_REL":    "Enter Azimuth & Elevation degree changes (+/-)",        
+        "PASS":   "Enter a number to select a pass",
+        "DOCS":   "Enter a number to select a document",
+    }
+    prompt = FOOTER_PROMPTS[mode_key]
+    if debug == True:
+        print("│ ╭─────┐┌────────────────────────────────────────────────────────╮ │")
+        print(f"│ │Debug││ {prompt[:54]:<54} │ │")
+        print("│ ╰─────┘└────────────────────────────────────────────────────────╯ │")
+    else:
+        print("│ ╭───────────────────────────────────────────────────────────────╮ │")
+        print(f"│ │ {prompt:<61} │ │")
+        print("│ ╰───────────────────────────────────────────────────────────────╯ │")
+    print("╰─.✧ ★ ｡────────────────────────────────────────────────────────────╯")
+
+
+def draw_config_screen():
+    draw_header("Configuration Menu", "Config")
+    draw_telemetry(clock="stacked")
+
+    print("│  Option 1: Home & Calibration                       ╰───────────╯ │")
+    print("│  Option 2: Jog Mode                                               │")
+    print("│  Option 3: Angle Input Mode                                       │")
+    print("│  Option 4: Satellite Pass Mode                                    │")
+    print("│  Option 5: Documentation                                          │")
+    print("│  Option 6: Quit the Program (or enter Q)                          │")
+
+    draw_footer("CONFIG")
+
+def draw_home_cal_screen():
+    draw_header("Home & Calibration", "Home")
+    draw_telemetry(clock="stacked")
+
+    print("│  Select an operation to perform:                    ╰───────────╯ │")
+    print("│  1. Go to Home (0.0°, 0.0°)                                       │")
+    print("│  2. Set Current Position as Home (Zero)                           │")
+    print("│  3. Calibrate Limits (WIP)                                        │")
+    print("│                                                                   │")
+    print("│  Each of these will send you back to Config Menu when complete    │")
+
+    draw_footer("HOME")
+
+
+def draw_jog_screen():
+    draw_header("Manual Jog Mode", " Jog ")
+    draw_telemetry(clock="stacked")
+    
+    print("│  Hold W/A/S/D OR Arrow Keys to manually jog axes.   ╰───────────╯ │")
+    print("│  Press Q to quit.                                                 │")
+    print("│                                                                   │")
+    print("│ ╭────────────────────────────────╮                                │")
+    ####### COME BACK TO FIX THIS #######
+    print("│ │ Current Input: [#], +## (####) │                                │") 
+    print("│ ╰────────────────────────────────╯                                │")
+
+    draw_footer("JOG")
+
+
+def draw_angle_screen(submode):
+    draw_header("Angle Input Mode", "Angle")
+    draw_telemetry(clock="linear")
+
+    if submode == "ANGLE_SELECT":
+        print("│  Move positioner using angles. Select a mode:                     │")
+        print("│  Option 1: Absolute Degree (Set an angle for AZ and EL, postioner │")
+        print("│            moves to it)                                           │")
+        print("│  Option 2: Relative Degree (Enter +/- number of degrees, positoner│")
+        print("│            adds that to the total angle and moves to it)          │")
+        print("│  (To switch modes, enter S and select from this menu again)       │")
+
+    elif submode == "ANGLE_ABS":
+        print("│  Move positioner using angles. [Absolute Degree Selected]         │")
+        print("│  (To change to relative degree, enter S and select from the menu) │")
+        print("│ ╭───────────────────────────────────────────╮                     │")
+        print("│ │ Moving AZ: +###°/+###° (+####/#### step)  │                     │")
+        print("│ │ Moving EL: -###°/-###° (-####/#### step)  │                     │")
+        print("│ ╰───────────────────────────────────────────╯                     │")
+
+    elif submode == "ANGLE_REL":
+        print("│ ╭───────────────────────────────────────────────────────────────╮ │")
+        print("│ │ ╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲  UNDER CONSTRUCTION   ╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱ │ │")
+        print("│ │ ╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱  Mode in development  ╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲ │ │")
+        print("│ ╰───────────────────────────────────────────────────────────────╯ │")
+        print("│   S to go back to angle mode select                               │")
+        print("│   Q to go back to config                                          │")
+
+    draw_footer(submode)
+
+
 
 #====================================================================
 # Functions
@@ -80,7 +275,7 @@ time.sleep(2.0) # Hold for 2 seconds to let the Arduino finish booting
 def send_safe_step(axis, direction):
     # Pull the memory counters out of the main brain so this function can modify them
     global current_az, current_el, az_limit_alerted, el_limit_alerted
-
+    
     if axis == 'AZ':
         # Calculate what the position WOULD be if we took this step
         predicted_position = current_az + direction
@@ -109,17 +304,13 @@ def send_safe_step(axis, direction):
             ser.write(command.encode())      # Wrap the letter into bytes and ship it
         else:
             if not el_limit_alerted:
-                print("[WARN] Azimuth limit reached! Wire safety mechanism engaged.")
-                az_limit_alerted = True  # Disarm so it won't print again until re-armed
+                print("[WARN] Elivation limit reached! Wire safety mechanism engaged.")
+                el_limit_alerted = True  # Disarm so it won't print again until re-armed
 
 # Angle move function, uses send_safe_step
 def move_to_angle(target_az_deg, target_el_deg):
     # Pull the memory counters out so this function can modify them
     global current_az, current_el
-
-    #grab time for updating
-    local_str = datetime.now().strftime("%I:%M%p")            # e.g., "10:29AM" (7 chars)
-    utc_str   = datetime.now(timezone.utc).strftime("%H:%M")  # e.g., "17:29"   (5 chars)
 
     # Convert degrees to target steps
     target_az_steps = round(target_az_deg * STEPS_PER_DEGREE)
@@ -127,8 +318,7 @@ def move_to_angle(target_az_deg, target_el_deg):
 
     # Check limits
     if not (MIN_AZ_STEPS <= target_az_steps <= MAX_AZ_STEPS and MIN_EL_STEPS <= target_el_steps <= MAX_EL_STEPS):
-        err_msg = "ERROR: Target angle exceeds safe limits! Try again"
-        print(f"\033[s\033[2A\r│ │ {err_msg:<61} │ │\033[u", end="", flush=True)
+        print("[ERROR] Target angle exceeds safe limits! Slew aborted.")
         return
 
     # Calculate deltas, step counts, and directions for BOTH axes:
@@ -148,12 +338,12 @@ def move_to_angle(target_az_deg, target_el_deg):
     total_ticks = max(steps_az, steps_el)
 
     # Zero-Move Guard (total_ticks == 0):
-    # if total_ticks == 0:
-        #print("[INFO] Dish is already at target angle.")
-        #return
+    if total_ticks == 0:
+        print("[INFO] Dish is already at target angle.")
+        return
 
     # Accumulator Loop!
-    for tick in range(total_ticks):
+    for _ in range(total_ticks):
         # Track if either motor moved on this tick:
         stepped = False
 
@@ -176,146 +366,88 @@ def move_to_angle(target_az_deg, target_el_deg):
         # Pause for coil dwell time (STEP_DELAY):
         if stepped:
             time.sleep(STEP_DELAY)
-        # Update TUI telemetry & progress box every 4 ticks + on the very last tick:
-        if tick % 4 == 0 or tick == total_ticks - 1:
-            az_deg = round(current_az / STEPS_PER_DEGREE)
-            el_deg = round(current_el / STEPS_PER_DEGREE)
-            tgt_az_int = round(target_az_deg)
-            tgt_el_int = round(target_el_deg)
-            prompt_msg = "Enter target Azimuth and Elevation angles (AZ EL or AZ, EL)"
-
-            print(
-                f"\033[s"
-                f"\033[12A\r│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)││{local_str:>7} {utc_str:>5} UTC│ │"
-                f"\033[5B\r│ │ Moving AZ: {az_deg:+4d}°/{tgt_az_int:+4d}° ({current_az:+5d}/{target_az_steps:+5d} step) │                     │"
-                f"\n\r│ │ Moving EL: {el_deg:+4d}°/{tgt_el_int:+4d}° ({current_el:+5d}/{target_el_steps:+5d} step) │                     │"
-                f"\033[3B\r│ │ {prompt_msg:<61} │ │"
-                f"\033[u",
-                end="",
-                flush=True
-            )
     
     
 #====================================================================
 # UI Time yay
 #--------------------------------------------
 
+##
+#current_az = 0
+            #current_el = 0
+            #az_limit_alerted = False
+            #el_limit_alerted = False
+            #print("[INFO] Home origin calibrated to current position (0.0°, 0.0°).")
+
 def run_config_mode():
     global current_az, current_el, az_limit_alerted, el_limit_alerted
-    # grab global stuff
-    az_deg = round(current_az / STEPS_PER_DEGREE)
-    el_deg = round(current_el / STEPS_PER_DEGREE)
+    az_deg = current_az / STEPS_PER_DEGREE
+    el_deg = current_el / STEPS_PER_DEGREE
 
-    # grab date
+    # bet time
     local_spaced = datetime.now().strftime("%I:%M %p")
     utc_str      = datetime.now(timezone.utc).strftime("%H:%M")
 
-
-    print("╭────────────────────────────────────────────────────────────.✧ ★ ｡─╮")
-    print("│ RLGS Controller          ╭──────╮╭────╮╭─────╮╭─────╮╭────╮╭────╮ │")
-    print("│ Configuration Menu       │Config││Home││ Jog ││Angle││Pass││Docs│ │")
-    print("╞══════════════════════════╛      ╘╧════╧╧═════╧╧═════╧╧════╧╧════╧═╡")
-    print("│ ╭─────────────────────┐┌─────────────────────╮      ╭───────────╮ │")
-    print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│      │ {local_spaced}  │ │")    
-    print(f"│ ╰─────────────────────┘└─────────────────────╯      │ {utc_str} UTC │ │")
-    print("│  Option 1: Jog Mode                                 ╰───────────╯ │")
-    print("│  Option 2: Angle Input Mode                                       │")
-    print("│  Option 3: Set Current Position as Zero                           │")
-    print("│  Option 4: Quit the Program (or press Q)                          │")
-    print("│                                                                   │")
-    print("│                                                                   │")
-    print("│ ╭───────────────────────────────────────────────────────────────╮ │")
-    print("│ │ Enter a number to select a mode                               │ │")
-    print("│ ╰───────────────────────────────────────────────────────────────╯ │")
-    print("╰─.✧ ★ ｡────────────────────────────────────────────────────────────╯")
-
+    draw_config_screen()
+    
     while True:
-        # get input
-        choice = input().strip().lower()
-        # Erase what the user typed and return cursor to the resting line below the box
-        print("\033[1A\r\033[K", end="", flush=True)
-
         #keep updating time
         local_spaced = datetime.now().strftime("%I:%M %p")
         utc_str      = datetime.now(timezone.utc).strftime("%H:%M")
+        choice = input().strip().lower()
+        print("\033[1A\r\033[K", end="", flush=True)
 
-        # choices
-        if choice == "1":
-            return "JOG"
-        elif choice == "2":
-            return "ANGLE"
-        elif choice == "3":
-            current_az = 0
-            current_el = 0
-            az_limit_alerted = False
-            el_limit_alerted = False
-            az_deg = 0
-            el_deg = 0
-
-            # info_msg   = "[INFO] Home origin calibrated to current position (0.0°, 0.0°)"
-            # prompt_msg = "Enter a number to select a mode"
-            print(
-                f"\033[s"
-                f"\033[12A\r│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│      │ {local_spaced}  │ │"
-                f"\n\r│ ╰─────────────────────┘└─────────────────────╯      │ {utc_str} UTC │ │"
-                f"\033[6B\r│  [INFO] Home origin calibrated to current position (0.0°, 0.0°)   │"
-                f"\033[2B\r│ │ Enter a number to select a mode                               │ │"
-                f"\033[u",
-                end="",
-                flush=True
-            )
-
-        elif choice in ("4", "q"):
-            return "QUIT"
+        if choice in CONFIG_CHOICES:
+            return CONFIG_CHOICES[choice]
         else:
             az_deg = round(current_az / STEPS_PER_DEGREE)
             el_deg = round(current_el / STEPS_PER_DEGREE)
-
+            
             #err_msg = "Invalid option, please type a number"
             print(
                 f"\033[s"
-                f"\033[12A\r│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│      │ {local_spaced}  │ │"
-                f"\n\r│ ╰─────────────────────┘└─────────────────────╯      │ {utc_str} UTC │ │"
+                f"\033[12A\r│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│     │ {local_spaced}  │ │"
+                f"\n\r│ ╰─────────────────────┘└─────────────────────╯     │ {utc_str} UTC │ │"
                 f"\033[6B\r│  {'':<65}│"
                 f"\033[2B\r│ │ Invalid option, please type a number                          │ │"
                 #f"\033[2B\r│ │ {err_msg:<61} │ │"
                 f"\033[u",
                 end="",
                 flush=True
-            )
+                )
+
+
+        #if choice == "1":
+         #   return "JOG"
+        #elif choice == "2":
+         #   return "JOG"
+        #elif choice == "3":
+         #   return "ANGLE"
+        #elif choice in ("4", "q"):
+         #   return "QUIT"
+        
+def run_home_mode():
+    return "CONFIG"
 
 def run_jog_mode():
-    global current_az, current_el
-    az_deg = round(current_az / STEPS_PER_DEGREE)
-    el_deg = round(current_el / STEPS_PER_DEGREE)
 
+    # global current_az, current_el
     # grab time for updating
     local_spaced = datetime.now().strftime("%I:%M %p")          # e.g., "10:29 AM" (8 chars)
     utc_str = datetime.now(timezone.utc).strftime("%H:%M") # e.g., "17:29"    (5 chars)
+    
+    draw_jog_screen()
+    #print("\n╭───────────────────────────────────.★ ..─╮")
+    #print("│ [ACTIVE] Continuous Jog Mode Online.")
+    #print("│ Hold W/A/S/D to move. Press Q to quit.")
+    #print("╰─..★ .───────────────────────────────────╯")
 
     INPUT_LABELS = {
-    'w': "[W], +EL ( UP )",
-    's': "[S], -EL (DOWN)",
-    'd': "[D], +AZ ( CW )",
-    'a': "[A], -AZ (CCW )",
-    }
-    print("╭────────────────────────────────────────────────────────────.✧ ★ ｡─╮")
-    print("│ RLGS Controller          ╭──────╮╭────╮╭─────╮╭─────╮╭────╮╭────╮ │")
-    print("│ Manual Jog Mode          │Config││Home││ Jog ││Angle││Pass││Docs│ │")
-    print("╞══════════════════════════╧══════╧╧════╧╛     ╘╧═════╧╧════╧╧════╧═╡")
-    print("│ ╭─────────────────────┐┌─────────────────────╮      ╭───────────╮ │")
-    print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)│      │ ##:## PM  │ │")
-    print("│ ╰─────────────────────┘└─────────────────────╯      │ ##:## UTC │ │")  
-    print("│  Hold W/A/S/D OR Arrow Keys to manually jog axes.   ╰───────────╯ │")
-    print("│  Press Q to quit.                                                 │")
-    print("│                                                                   │")
-    print("│ ╭────────────────────────────────╮                                │")
-    print("│ │ Current Input: [#], +## (####) │                                │")
-    print("│ ╰────────────────────────────────╯                                │")
-    print("│ ╭───────────────────────────────────────────────────────────────╮ │")
-    print("│ │ Hold WASD OR Arrow Keys to jog, press Q to quit               │ │")
-    print("│ ╰───────────────────────────────────────────────────────────────╯ │")
-    print("╰─.✧ ★ ｡────────────────────────────────────────────────────────────╯")
+        'w': "[W], +EL ( UP )",
+        's': "[S], -EL (DOWN)",
+        'd': "[D], +AZ ( CW )",
+        'a': "[A], -AZ (CCW )",
+        }
     
     while True:
         if msvcrt.kbhit():
@@ -332,8 +464,10 @@ def run_jog_mode():
                 elif key == 's': send_safe_step('EL', -1)
                 
                 time.sleep(STEP_DELAY)
+            
             az_deg = round(current_az / STEPS_PER_DEGREE)
             el_deg = round(current_el / STEPS_PER_DEGREE)
+            
             # update top telemetry and live input thingy
             if key in INPUT_LABELS:
                 az_deg = round(current_az / STEPS_PER_DEGREE)
@@ -348,74 +482,148 @@ def run_jog_mode():
                     end="",
                     flush=True
                 )
+            
         else:
             time.sleep(0.01)
 
 def run_angle_mode():
     # To calculate with:
     global current_az, current_el
-    # Calculate current angles
-    az_deg = round(current_az / STEPS_PER_DEGREE)
-    el_deg = round(current_el / STEPS_PER_DEGREE)
-
-    local_str = datetime.now().strftime("%I:%M%p")            # e.g., "10:29AM" (7 chars)
-    utc_str   = datetime.now(timezone.utc).strftime("%H:%M")  # e.g., "17:29"   (5 chars)
-
-    print("╭────────────────────────────────────────────────────────────.✧ ★ ｡─╮")
-    print("│ RLGS Controller          ╭──────╮╭────╮╭─────╮╭─────╮╭────╮╭────╮ │")
-    print("│ Angle Input Mode         │Config││Home││ Jog ││Angle││Pass││Docs│ │")
-    print("╞══════════════════════════╧══════╧╧════╧╧═════╧╛     ╘╧════╧╧════╧═╡")
-    print("│ ╭─────────────────────┐┌─────────────────────╮╭─────────────────╮ │")
-    print(f"│ │EL: {el_deg:+4d}° ({current_el:4d} step)││AZ: {az_deg:+4d}° ({current_az:4d} step)││{local_str:>7} {utc_str:>5} UTC│ │")
-    print("│ ╰─────────────────────┘└─────────────────────╯╰─────────────────╯ │")  
-    print("│  Move positioner using angles. [Absolute Degree Selected]         │")
-    print("│  (To change to relative degree, enter S and select from the menu) │")
-    print("│ ╭───────────────────────────────────────────╮                     │")
-    print("│ │ Moving AZ: +###°/+###° (+####/#### step)  │                     │")
-    print("│ │ Moving EL: -###°/-###° (-####/#### step)  │                     │")
-    print("│ ╰───────────────────────────────────────────╯                     │")
-    print("│ ╭───────────────────────────────────────────────────────────────╮ │")
-    print("│ │ Enter target Azimuth and Elevation angles (AZ EL or AZ, EL)   │ │")
-    print("│ ╰───────────────────────────────────────────────────────────────╯ │")
-    print("╰─.✧ ★ ｡────────────────────────────────────────────────────────────╯")
-
+    
     while True:
+        # Calculate current angles
         az_deg = current_az / STEPS_PER_DEGREE
         el_deg = current_el / STEPS_PER_DEGREE
 
-        # Prompt for input 
-        raw_input = input().strip()
-        print("\033[1A\r\033[K", end="", flush=True)
-        # Check for 'q'
-        if raw_input.lower() == 'q':
-            return "CONFIG"
+        submode = "ANGLE_SELECT"
 
-        # Split into two parts 
-        parts = parts = raw_input.replace(',', ' ').split()
+        # UI
+        #Keep a local submode = "ANGLE_SELECT" variable at the top of run_angle_mode(). 
+        # Your outer while True: loop inside run_angle_mode() simply checks which submode is active:
+        #    
+        # When submode == "ANGLE_SELECT":
+        # Call draw_angle_screen("ANGLE_SELECT").
+        # Read choice = input().strip().lower(). 
+        # "1"  set submode = "ANGLE_ABS".
+        # "2" set submode = "ANGLE_REL".
+        # "q" return "CONFIG" (exits Angle Mode back to the master loop).   
+        # Anything else: loop back and redraw "ANGLE_SELECT".
+        # 
+        # When submode == "ANGLE_ABS":
+        # Call draw_angle_screen("ANGLE_ABS").
+        # Read raw_input = input().strip().   
+        # If raw_input.lower() == 'q': return "CONFIG".   
+        # If raw_input.lower() == 's': set submode = "ANGLE_SELECT" and continue 
+        # (switches right back to the Angle Select menu without leaving Angle Mode).
+        # 
+        # Otherwise, parse the two numbers and call move_to_angle(target_az, target_el).   
+        # 
+        # When submode == "ANGLE_REL" (Under Construction):Call draw_angle_screen("ANGLE_REL").
+        # Read raw_input = input().strip().lower().
+        # If 'q': return "CONFIG".
+        # If 's' (or anything else): set submode = "ANGLE_SELECT".
 
-        # Check that you got both numbers
-        if len(parts) != 2:
-            err_msg = "ERROR: Enter two numbers (e.g., '30 20' or '30, 20')"
-            print(f"\033[s\033[3A\r│ │ {err_msg:<61} │ │\033[u", end="", flush=True)
-            continue
+        while True:
+            if submode == "ANGLE_SELECT":
+                draw_angle_screen("ANGLE_SELECT")
+                choice = input().strip().lower()
+                if choice == "1":
+                    submode = "ANGLE_ABS"
+                    continue #### ????
+                elif choice == "2":
+                    submode = "ANGLE_REL"
+                    continue #### ????
+                elif choice == 'q':
+                    return "CONFIG"
+                else:
+                    continue #### ????
+                    #idk how to "switches right back to the Angle Select menu without leaving Angle Mode"
+            elif submode == "ANGLE_ABS":
+                draw_angle_screen("ANGLE_ABS")
+                raw_input = input().strip().lower()
+                #### add thing that wipes this away here
+                if raw_input.lower() == 'q': 
+                    return "CONFIG"  
+                elif raw_input.lower() == 's': 
+                    submode = "ANGLE_SELECT" 
+                    continue 
+                    
+                ###### I just copy pasted eveything that was here previously to here#######
+                # Split into two parts 
+                parts = parts = raw_input.replace(',', ' ').split()
+                
+                # Check that you got both numbers
+                if len(parts) != 2:
+                    print("[ERROR] Please enter two numbers separated by a space or comma (e.g., '30 20').")
+                    continue
+                
+                try:
+                    target_az = float(parts[0])
+                    target_el = float(parts[1])
+                except ValueError:
+                    print("[ERROR] Those weren't valid numbers! Try again.")
+                    continue
+                
+                # Move the positioner!
+                move_to_angle(target_az, target_el)
 
-        try:
-            target_az = float(parts[0])
-            target_el = float(parts[1])
-        except ValueError:
-            err_msg = "ERROR: Invalid numbers! Enter Azimuth & Elevation"
-            print(f"\033[s\033[3A\r│ │ {err_msg:<61} │ │\033[u", end="", flush=True)
-            continue
+            elif submode == "ANGLE_REL":
+                draw_angle_screen("ANGLE_REL")
+                raw_input = input().strip().lower()
+                if raw_input == 'q': 
+                    return "CONFIG"
+                else:
+                #'s' (or anything else): set 
+                    submode = "ANGLE_SELECT"
 
-        # Move the positioner!
-        move_to_angle(target_az, target_el)
+        ### Old stuff
+        ## Prompt for input 
+        #raw_input = input("Enter Target Azimuth & Elevation or 'q' to return: ").strip()
+        ## Check for 'q'
+        #if raw_input.lower() == 'q':
+            #return "CONFIG"
 
+def run_pass_mode():
+    return "CONFIG"
 
+def run_docs_mode():
+    return "CONFIG"
+
+MODE_HANDLERS = {
+    "CONFIG": run_config_mode,
+    "HOME":   run_home_mode,
+    "JOG":    run_jog_mode,
+    "ANGLE":  run_angle_mode,
+    "PASS":   run_pass_mode,
+    "DOCS":   run_docs_mode,
+}
+
+########### MAIN LOOP ###########
+
+MODE_HANDLERS = {
+    "CONFIG": run_config_mode,
+    "HOME":   run_home_mode,
+    "JOG":    run_jog_mode,
+    "ANGLE":  run_angle_mode,
+    "PASS":   run_pass_mode,
+    "DOCS":   run_docs_mode,
+}
 
 while active_mode != "QUIT":
-    if active_mode == "CONFIG":
-        active_mode = run_config_mode()
-    elif active_mode == "ANGLE":
-        active_mode = run_angle_mode()
-    elif active_mode == "JOG":
-        active_mode = run_jog_mode()
+    handler = MODE_HANDLERS.get(active_mode)
+    if handler is not None:
+        active_mode = handler()
+    else:
+        # Fault fallback if a function forgets a return or misspells a state
+        ########## ADD THIS!!!######### draw_error_screen(active_mode)
+        
+        print('something went wrong, returning to config. press any key to continue')
+        input()
+        active_mode = "CONFIG"
+
+# --- Clean Shutdown Sequence (Runs the instant active_mode == "QUIT") ---
+if ser is not None and ser.is_open:
+    ser.flush()   # Make sure any final serial bytes finish sending
+    ser.close()   # Release the COM port cleanly
+
+print("\n[SHUTDOWN] Serial link closed safely. RLGS Controller offline.")
