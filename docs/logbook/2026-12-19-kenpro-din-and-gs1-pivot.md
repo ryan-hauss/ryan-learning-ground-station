@@ -172,7 +172,7 @@
 
 [Link to Other Person’s Github](https://github.com/hspil/antenna_rotator_controller/tree/master/controller-schematic)
 
-<img src="../images/github-schematic.png" alt="schematic" width="400">
+<img src="../images/github-schematic.jpg" alt="schematic" width="400">
 
 
 - **GS1 vs. Gen 1.5 Integration Concept:**
