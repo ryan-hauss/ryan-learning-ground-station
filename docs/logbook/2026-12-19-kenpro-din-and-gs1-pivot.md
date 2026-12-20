@@ -16,14 +16,14 @@
 **Objective:** Complete rotator-to-control-box wiring for Gen 1.5 (Kenpro G-5400B), fabricate a breadboard breakout for the rear 8-pin DIN external control port, document the DIN control interface, and record the Dec 18 UNP meeting debrief and GS1/Gen 1.5 integration proposal.  
 
 
-*Any human added notes go here. (So don’t touch this part)*
+*Generated with AI from session notes; moderate human edits.*
 
 
 ---
 
 
 #### 1. Baseline & Changelog  
-**GitHub Repo:** Uncommitted WIP / No code commits this session (documentation update only; reference links, existing breadboard photo, and whiteboard photo pending upload to `docs/`).  
+**GitHub Repo:** Uncommitted WIP / No code commits this session (documentation update only + reference links and photos).  
 
 
 <details>
