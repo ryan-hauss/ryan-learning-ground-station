@@ -27,7 +27,7 @@
 
 
 <details open>
-<summary><b>Python Controller (v1.1–v1.2 / single_test.py / mission_control.py) — </b> <code>Bench-Verified (single-axis) / Untested (dual-axis)</code></summary>
+<summary><b>Python Controller (v1.0.0) — </b> <code>Bench-Verified (single-axis) / Untested (dual-axis)</code></summary>
 
 
 - **Baseline:** Attempted initial `pyfirmata2` control (`test_rotator.py` / `rotator v1.1.py`) over `COM3` with `board.setup_stepper(4, 4096, ...)`, then pivoted to raw `pyserial` at 115200 baud.
@@ -42,7 +42,7 @@
 
 
 <details open>
-<summary><b>Controller Firmware (Custom Ground Station Protocol v1.0)</b> — <code>Updated</code></summary>
+<summary><b>Controller Firmware (v1.0.0)</b> — <code>Updated</code></summary>
 
 
 - **Baseline:** Initially attempted to install and upload `ConfigurableFirmata` (`ConfigurableFirmataSerial`) along with dependencies (Servo, Wire, SPI).
