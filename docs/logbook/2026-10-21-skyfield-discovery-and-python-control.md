@@ -16,7 +16,7 @@
 **Objective:** Return to the lab with the mini positioner, define a step-by-step control roadmap starting with manual keyboard movement and software limits, and build foundational understanding of the Python constructs needed to write the controller without black boxes.  
 
 
-*Retroactively reconstructed from session chat logs, needs to be edited*  
+*Retroactively reconstructed from session chat logs, needs to be edited*
 
 
 ---
@@ -172,4 +172,3 @@
 2. Measure/verify the actual physical safe travel limits for both Azimuth and Elevation on the balsa wood gimbal and update the software step constants accordingly.
 3. Implement clean, non-blocking/uninterrupting keyboard input and better step calibration (leading into `v1.1.0`).
 4. Once Step 1 is solid, move to Step 2: integrate `Skyfield` (`topocentric.altaz()`) to compute a Fort Collins satellite pass and feed those timed Az/El targets through the safe-step gatekeeper.
-~~~[cite: 5, 6]
