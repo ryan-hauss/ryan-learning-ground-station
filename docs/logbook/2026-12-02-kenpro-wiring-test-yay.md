@@ -28,8 +28,6 @@ tags:
 
 **GitHub Repo:** Unchanged (`open-orbit-rlgs` — hardware bench verification & interface audit session)
 
-[this next section didn’t copy paste properly due to collapsible sections, make sure to tell AI to put everything in plaintext markdown]
-
 <details>
 <summary><b>Python Controller (v1.4.2[?])</b> — <code>Unchanged / In Progress</code></summary>
 
