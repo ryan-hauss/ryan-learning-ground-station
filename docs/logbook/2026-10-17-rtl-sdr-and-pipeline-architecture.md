@@ -1,6 +1,3 @@
-2026-10-17-rtl-sdr-v4-acquisition-gps-tradeoffs-and-dual-location-plan.md
-
-
 ### 🛰️ October 17 Session Summary
 
 
