@@ -4,19 +4,19 @@
 **━━━━━━ . °‧ 𓆝 𝙻𝚘𝚐𝚋𝚘𝚘𝚔 °‧ 𓆝 𓆟 𓆞 ·。**
 
 
-**Project:** Open Orbit RLGS (Ryan Learning Ground Station) - SDR / Satellite / RF 
- **Subsystem:** RTL-SDR Blog V4 Bring-Up, GNU Radio Companion Flowgraph, Antenna Benchmarking & Heltec V4 Low-Power LoRa Prep  
+**Project:** Open Orbit RLGS (Ryan Learning Ground Station) - SDR / Satellite / RF  
+**Subsystem:** RTL-SDR Blog V4 Bring-Up, GNU Radio Companion Flowgraph, Antenna Benchmarking & Heltec V4 Low-Power LoRa Prep  
 
 
-**Date:** October 18, 2026 
- **Time / Duration:** N/A – N/A (~N/A hrs; spanned into the next morning) 
- **Contributors:** Ryan H. (GSN Team Lead, CSU Fort Collins)  
+**Date:** October 18, 2026  
+**Time / Duration:** N/A – N/A (~N/A hrs; spanned into the next morning)  
+**Contributors:** Ryan H. (GSN Team Lead, CSU Fort Collins)  
 
 
 **Objective:** Identify and characterize the home antenna/coax collection, install WinUSB drivers and GNU Radio Companion (via Radioconda) for the RTL-SDR Blog V4, build and debug a live spectrum/waterfall analyzer flowgraph, benchmark antenna behavior across local RF bands, and prepare a safe low-power (`0 dBm`) Heltec V4 LoRa/GPS transmit sketch.  
 
 
-*Retroactively reconstructed from session chat logs, needs to be edited*  
+*Retroactively reconstructed from session chat logs, needs to be edited*
 
 
 ---
@@ -208,6 +208,3 @@
 3. Run `hardwaretutorial.py` tuned to `915e6` (low gain, ~0–10 dB) to verify the 3-second Heltec LoRa packet burst on the waterfall display, then optionally compare against the tiny stubby antenna at `0 dBm`.
 4. Build a 3-block raw I/Q recorder flowgraph (`Soapy RTLSDR Source` / `RTL-SDR Source` → `Throttle` → `File Sink`) at `2.4e6` sps to record a `.raw` test pass for offline decoding practice.
 5. Explore `Gpredict` TLE pass export and `ZMQ` blocks for connecting GNU Radio output to Python.
-~~~[cite: 4, 6]
-
-
